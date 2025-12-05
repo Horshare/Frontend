@@ -1,0 +1,279 @@
+@import url('https://fonts.googleapis.com/css2?family=Bitter:ital,wght@0,100..900;1,100..900&family=Cabin:ital,wght@0,400..700;1,400..700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Horshare Rustic Theme */
+    --background: 35 30% 96%;
+    --foreground: 25 30% 15%;
+
+    --card: 35 25% 93%;
+    --card-foreground: 25 30% 15%;
+
+    --popover: 35 30% 96%;
+    --popover-foreground: 25 30% 15%;
+
+    /* Orange accent - main brand color */
+    --primary: 24 85% 52%;
+    --primary-foreground: 0 0% 100%;
+
+    /* Wood brown - secondary */
+    --secondary: 25 35% 30%;
+    --secondary-foreground: 35 25% 95%;
+
+    /* Muted beige */
+    --muted: 35 20% 88%;
+    --muted-foreground: 25 15% 45%;
+
+    /* Warm accent */
+    --accent: 30 45% 85%;
+    --accent-foreground: 25 30% 15%;
+
+    --destructive: 0 70% 50%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 30 25% 80%;
+    --input: 30 25% 85%;
+    --ring: 24 85% 52%;
+
+    --radius: 0.75rem;
+
+    /* Custom Horshare tokens */
+    --wood-light: 30 30% 75%;
+    --wood-medium: 25 35% 40%;
+    --wood-dark: 20 40% 25%;
+    --cream: 40 40% 95%;
+    --terracotta: 15 70% 45%;
+    --success: 140 60% 40%;
+    --warning: 45 90% 50%;
+
+    /* Sidebar - keeping for compatibility */
+    --sidebar-background: 30 25% 92%;
+    --sidebar-foreground: 25 30% 15%;
+    --sidebar-primary: 24 85% 52%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 30 30% 85%;
+    --sidebar-accent-foreground: 25 30% 15%;
+    --sidebar-border: 30 25% 80%;
+    --sidebar-ring: 24 85% 52%;
+  }
+
+  .dark {
+    --background: 20 25% 10%;
+    --foreground: 35 25% 92%;
+
+    --card: 20 25% 14%;
+    --card-foreground: 35 25% 92%;
+
+    --popover: 20 25% 10%;
+    --popover-foreground: 35 25% 92%;
+
+    --primary: 24 85% 55%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 30 30% 25%;
+    --secondary-foreground: 35 25% 92%;
+
+    --muted: 25 20% 20%;
+    --muted-foreground: 30 15% 60%;
+
+    --accent: 25 25% 22%;
+    --accent-foreground: 35 25% 92%;
+
+    --destructive: 0 65% 45%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 25 20% 25%;
+    --input: 25 20% 25%;
+    --ring: 24 85% 55%;
+
+    --wood-light: 30 20% 35%;
+    --wood-medium: 25 25% 25%;
+    --wood-dark: 20 30% 15%;
+    --cream: 35 15% 18%;
+    --terracotta: 15 60% 50%;
+
+    --sidebar-background: 20 25% 12%;
+    --sidebar-foreground: 35 25% 92%;
+    --sidebar-primary: 24 85% 55%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 25 25% 20%;
+    --sidebar-accent-foreground: 35 25% 92%;
+    --sidebar-border: 25 20% 25%;
+    --sidebar-ring: 24 85% 55%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground font-body antialiased;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-heading;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .wood-texture {
+    background-image: 
+      repeating-linear-gradient(
+        90deg,
+        transparent,
+        transparent 2px,
+        hsl(var(--wood-light) / 0.15) 2px,
+        hsl(var(--wood-light) / 0.15) 4px
+      ),
+      repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 8px,
+        hsl(var(--wood-medium) / 0.05) 8px,
+        hsl(var(--wood-medium) / 0.05) 16px
+      );
+  }
+
+  .wood-texture-dark {
+    background-color: hsl(var(--wood-dark));
+    background-image: 
+      repeating-linear-gradient(
+        90deg,
+        transparent,
+        transparent 3px,
+        hsl(var(--wood-medium) / 0.3) 3px,
+        hsl(var(--wood-medium) / 0.3) 6px
+      ),
+      repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 12px,
+        hsl(0 0% 0% / 0.1) 12px,
+        hsl(0 0% 0% / 0.1) 24px
+      );
+  }
+
+  .wood-texture-light {
+    background-color: hsl(var(--cream));
+    background-image: 
+      repeating-linear-gradient(
+        90deg,
+        transparent,
+        transparent 4px,
+        hsl(var(--wood-light) / 0.2) 4px,
+        hsl(var(--wood-light) / 0.2) 8px
+      ),
+      repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 20px,
+        hsl(var(--wood-medium) / 0.05) 20px,
+        hsl(var(--wood-medium) / 0.05) 40px
+      );
+  }
+
+  .wood-plank {
+    background-color: hsl(var(--wood-medium));
+    background-image: 
+      linear-gradient(90deg, hsl(var(--wood-light) / 0.1) 1px, transparent 1px),
+      linear-gradient(hsl(var(--wood-dark) / 0.1) 1px, transparent 1px),
+      repeating-linear-gradient(
+        90deg,
+        transparent,
+        transparent 2px,
+        hsl(var(--wood-light) / 0.15) 2px,
+        hsl(var(--wood-light) / 0.15) 4px
+      );
+    background-size: 100px 100px, 100px 100px, auto;
+  }
+
+  .wood-border {
+    border: 3px solid hsl(var(--wood-medium));
+    box-shadow: 
+      inset 0 1px 0 hsl(var(--wood-light) / 0.4),
+      inset 0 -1px 0 hsl(var(--wood-dark) / 0.2),
+      0 3px 10px hsl(var(--wood-dark) / 0.2);
+  }
+
+  .wood-frame {
+    border: 4px solid hsl(var(--wood-medium));
+    box-shadow: 
+      inset 0 0 0 2px hsl(var(--wood-light) / 0.3),
+      inset 0 0 0 4px hsl(var(--wood-dark) / 0.1),
+      0 4px 12px hsl(var(--wood-dark) / 0.25);
+  }
+
+  .gradient-hero {
+    background: linear-gradient(
+      135deg,
+      hsl(var(--cream)) 0%,
+      hsl(var(--background)) 50%,
+      hsl(var(--accent) / 0.5) 100%
+    );
+  }
+
+  .gradient-warm {
+    background: linear-gradient(
+      180deg,
+      hsl(var(--primary) / 0.1) 0%,
+      transparent 100%
+    );
+  }
+
+  .shadow-rustic {
+    box-shadow: 
+      0 4px 6px -1px hsl(var(--wood-dark) / 0.15),
+      0 2px 4px -2px hsl(var(--wood-dark) / 0.1),
+      0 0 0 1px hsl(var(--wood-medium) / 0.3);
+  }
+
+  .shadow-rustic-lg {
+    box-shadow: 
+      0 10px 20px -3px hsl(var(--wood-dark) / 0.2),
+      0 4px 6px -4px hsl(var(--wood-dark) / 0.15),
+      0 0 0 1px hsl(var(--wood-medium) / 0.3);
+  }
+
+  .grain-overlay {
+    position: relative;
+  }
+
+  .grain-overlay::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+    opacity: 0.03;
+    pointer-events: none;
+  }
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: hsl(var(--muted));
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: hsl(var(--wood-medium));
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--wood-dark));
+}
