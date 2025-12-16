@@ -24,14 +24,17 @@ import { toast } from "sonner";
 import {
   createHaras,
   createHorse,
+  mintHorseNft,
   listHaras,
   listHorses,
   listUsers,
+  getHorse,
   type ApiHaras,
   type ApiUser,
 } from "@/lib/api";
 
 const steps = ["Dados gerais", "Propriedade", "Genealogia", "Documentos", "Revisão"];
+const DEFAULT_OWNER_WALLET = import.meta.env.VITE_OWNER_WALLET || "";
 
 type HorseData = {
   name: string;
@@ -51,6 +54,7 @@ type HorseData = {
   marks: string;
   observations: string;
   photoUrl: string;
+  metadataUri: string;
 };
 
 const initialData: HorseData = {
@@ -71,6 +75,7 @@ const initialData: HorseData = {
   marks: "",
   observations: "",
   photoUrl: "",
+  metadataUri: "",
 };
 
 export default function HorseRegistration() {
@@ -79,6 +84,7 @@ export default function HorseRegistration() {
   const [currentStep, setCurrentStep] = useState(0);
   const [formData, setFormData] = useState<HorseData>(initialData);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [isMinting, setIsMinting] = useState(false);
 
   const { data: users = [], isLoading: loadingUsers } = useQuery({
     queryKey: ["users"],
@@ -115,9 +121,7 @@ export default function HorseRegistration() {
   const createHorseMutation = useMutation({
     mutationFn: createHorse,
     onSuccess: (horse) => {
-      toast.success("Cavalo cadastrado com sucesso!");
-      queryClient.invalidateQueries({ queryKey: ["horses"] });
-      navigate(`/horses/${horse.id}`);
+      // handled in handleSubmit after blockchain flow
     },
     onError: (error) => {
       const message = error instanceof Error ? error.message : "Erro ao cadastrar cavalo.";
@@ -179,18 +183,54 @@ export default function HorseRegistration() {
   const handleSubmit = async () => {
     if (!validateRequiredFields()) return;
 
-    await createHorseMutation.mutateAsync({
-      nome: formData.name,
-      microchip: formData.microchip,
-      sexo: formData.sex as "M" | "F",
-      dataNascimento: formData.birthDate,
-      harasNascimentoId: formData.harasNascimentoId,
-      harasAtualId: formData.harasAtualId,
-      criadorId: formData.criadorId,
-      proprietarioAtualId: formData.proprietarioAtualId,
-      paiId: formData.paiId || undefined,
-      maeId: formData.maeId || undefined,
-    });
+    if (!DEFAULT_OWNER_WALLET) {
+      toast.error("Carteira custodial não configurada (defina VITE_OWNER_WALLET).");
+      return;
+    }
+
+    setIsMinting(true);
+
+    try {
+      const horse = await createHorseMutation.mutateAsync({
+        nome: formData.name,
+        microchip: formData.microchip,
+        sexo: formData.sex as "M" | "F",
+        dataNascimento: formData.birthDate,
+        harasNascimentoId: formData.harasNascimentoId,
+        harasAtualId: formData.harasAtualId,
+        criadorId: formData.criadorId,
+        proprietarioAtualId: formData.proprietarioAtualId,
+        paiId: formData.paiId || undefined,
+        maeId: formData.maeId || undefined,
+      });
+
+      // Conferir se já existe registro definitivo antes de mintar
+      const horseDetails = await getHorse(horse.id);
+      const hasDefinitive =
+        !!horseDetails.registroDefinitivo ||
+        horseDetails.registros?.some((r) => r.tipo?.toUpperCase() === "DEFINITIVO");
+
+      if (hasDefinitive) {
+        const nft = await mintHorseNft({
+          cavaloId: horse.id,
+          ownerAddress: DEFAULT_OWNER_WALLET,
+          metadataUri: formData.metadataUri || undefined,
+        });
+        toast.success(`Cavalo cadastrado e NFT mintada (token ${nft.tokenId}).`);
+      } else {
+        toast.success(
+          "Cavalo cadastrado. Para mintar a NFT, finalize o registro definitivo."
+        );
+      }
+
+      queryClient.invalidateQueries({ queryKey: ["horses"] });
+      navigate(`/horses/${horse.id}`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Erro ao cadastrar cavalo/NFT.";
+      toast.error(message);
+    } finally {
+      setIsMinting(false);
+    }
   };
 
   const handleCreateHaras = async () => {
@@ -598,6 +638,15 @@ export default function HorseRegistration() {
                   Criador: {userOptions.find((u) => u.value === formData.criadorId)?.label || "—"}
                 </p>
               </div>
+              <div className="p-4 rounded-lg bg-accent sm:col-span-2">
+                <p className="text-sm text-muted-foreground">Blockchain</p>
+                <p className="font-semibold text-lg">
+                  NFT custodial: {DEFAULT_OWNER_WALLET ? `${DEFAULT_OWNER_WALLET.slice(0, 6)}...${DEFAULT_OWNER_WALLET.slice(-4)}` : "Carteira não configurada"}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  A tokenização é automática após o cadastro.
+                </p>
+              </div>
             </div>
           </FormSection>
         );
@@ -639,14 +688,14 @@ export default function HorseRegistration() {
               {currentStep === steps.length - 1 ? (
                 <Button
                   onClick={handleSubmit}
-                  disabled={createHorseMutation.isPending}
+                  disabled={createHorseMutation.isPending || isMinting}
                   variant="hero"
                   className="gap-2"
                 >
-                  {createHorseMutation.isPending ? (
+                  {createHorseMutation.isPending || isMinting ? (
                     <>
                       <RefreshCw className="h-4 w-4 animate-spin" />
-                      Enviando para o backend...
+                      Enviando / mintando...
                     </>
                   ) : (
                     <>

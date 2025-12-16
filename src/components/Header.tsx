@@ -3,13 +3,14 @@ import { Button } from "@/components/ui/button";
 import { Menu, X, User } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/hooks/useAuth";
 
 export function Header() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const location = useLocation();
+  const { user, logout } = useAuth();
 
-  // Simula usuário logado (em produção, viria do contexto de autenticação)
-  const isLoggedIn = location.pathname !== "/" && location.pathname !== "/signup";
+  const isLoggedIn = !!user;
 
   return (
     <header className="sticky top-0 z-50 w-full border-b-4 border-wood-medium wood-texture-light backdrop-blur">
@@ -52,9 +53,9 @@ export function Header() {
               >
                 Haras
               </Link>
-              <Button variant="outline" size="sm">
+              <Button variant="outline" size="sm" onClick={() => logout()}>
                 <User className="h-4 w-4" />
-                Minha Conta
+                Sair
               </Button>
             </>
           ) : (
@@ -68,6 +69,9 @@ export function Header() {
               <a href="#faq" className="text-body font-medium transition-colors hover:text-primary">
                 Dúvidas
               </a>
+              <Link to="/login">
+                <Button variant="ghost">Entrar</Button>
+              </Link>
               <Link to="/signup">
                 <Button>Começar agora</Button>
               </Link>
@@ -112,9 +116,9 @@ export function Header() {
                 >
                   Haras
                 </Link>
-                <Button variant="outline" className="w-full">
+                <Button variant="outline" className="w-full" onClick={() => logout()}>
                   <User className="h-4 w-4" />
-                  Minha Conta
+                  Sair
                 </Button>
               </>
             ) : (
@@ -140,6 +144,9 @@ export function Header() {
                 >
                   Dúvidas
                 </a>
+                <Link to="/login" onClick={() => setIsMenuOpen(false)}>
+                  <Button variant="ghost" className="w-full">Entrar</Button>
+                </Link>
                 <Link to="/signup" onClick={() => setIsMenuOpen(false)}>
                   <Button className="w-full">Começar agora</Button>
                 </Link>

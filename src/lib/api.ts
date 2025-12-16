@@ -1,9 +1,27 @@
 const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:3001/api";
 
+const TOKEN_KEY = "horshare_token";
+
+export function getStoredToken() {
+  if (typeof localStorage === "undefined") return null;
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function setStoredToken(token: string | null) {
+  if (typeof localStorage === "undefined") return;
+  if (token) {
+    localStorage.setItem(TOKEN_KEY, token);
+  } else {
+    localStorage.removeItem(TOKEN_KEY);
+  }
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const token = getStoredToken();
   const response = await fetch(`${API_BASE_URL}${path}`, {
     headers: {
       "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...options.headers,
     },
     ...options,
@@ -73,6 +91,10 @@ export type ApiHorse = {
   sharesContractAddress?: string | null;
   sharesTokenSymbol?: string | null;
   sharesTotalSupply?: number | null;
+  nftBlockchainDbId?: number | null;
+  nftMetadataUri?: string | null;
+  nftTransactionHash?: string | null;
+  sharesTransactionHash?: string | null;
   criadoEm?: string;
   atualizadoEm?: string;
   registros?: Array<{
@@ -133,6 +155,10 @@ export function login(payload: { email: string; senha: string }) {
   });
 }
 
+export function getProfile() {
+  return request<ApiUserSummary>("/auth/profile");
+}
+
 // Haras
 export type CreateHarasPayload = {
   nome: string;
@@ -177,6 +203,47 @@ export function getHorse(id: string) {
 
 export function createHorse(payload: CreateHorsePayload) {
   return request<ApiHorse>("/horses", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+// Blockchain
+export type MintNftPayload = {
+  cavaloId: string;
+  ownerAddress: string;
+  metadataUri?: string;
+};
+
+export type CreateSharesPayload = {
+  cavaloId: string;
+  name: string;
+  symbol: string;
+  totalSupply: number;
+  initialOwnerAddress: string;
+};
+
+export function mintHorseNft(payload: MintNftPayload) {
+  return request<{
+    tokenId: string;
+    transactionHash: string;
+    ownerAddress: string;
+    metadataUri: string;
+    contractAddress: string;
+  }>("/blockchain/nft/mint", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function createHorseShares(payload: CreateSharesPayload) {
+  return request<{
+    contractAddress: string;
+    name: string;
+    symbol: string;
+    totalSupply: number;
+    transactionHash: string;
+  }>("/blockchain/shares/create", {
     method: "POST",
     body: JSON.stringify(payload),
   });
