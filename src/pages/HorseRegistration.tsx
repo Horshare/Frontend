@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -17,89 +18,112 @@ import {
   X,
   FileText,
   Image as ImageIcon,
+  RefreshCw,
 } from "lucide-react";
 import { toast } from "sonner";
+import {
+  createHaras,
+  createHorse,
+  listHaras,
+  listHorses,
+  listUsers,
+  type ApiHaras,
+  type ApiUser,
+} from "@/lib/api";
 
-const steps = [
-  "Dados gerais",
-  "Propriedade",
-  "Medições",
-  "Genealogia",
-  "Marcas",
-  "Documentos",
-  "Revisão",
-];
+const steps = ["Dados gerais", "Propriedade", "Genealogia", "Documentos", "Revisão"];
 
 type HorseData = {
-  // Step 1 - Dados gerais
   name: string;
-  registrationNumber: string;
-  chipNumber: string;
-  sex: string;
+  microchip: string;
+  sex: "" | "M" | "F";
   birthDate: string;
-  breed: string;
-  coat: string;
-  // Step 2 - Propriedade
-  ownerName: string;
-  ownerDocument: string;
-  breederName: string;
+  harasNascimentoId: string;
+  harasAtualId: string;
+  criadorId: string;
+  proprietarioAtualId: string;
+  paiId?: string;
+  maeId?: string;
   farmName: string;
   city: string;
   state: string;
-  // Step 3 - Medições
-  heightWithers: string;
-  bodyLength: string;
-  thoracicPerimeter: string;
-  additionalMeasures: string;
-  // Step 4 - Genealogia
-  fatherName: string;
-  fatherRegistration: string;
-  motherName: string;
-  motherRegistration: string;
-  // Step 5 - Marcas
+  cep: string;
   marks: string;
   observations: string;
-  dnaStatus: string;
-  // Step 6 - Documentos
   photoUrl: string;
-  documentUrl: string;
 };
 
 const initialData: HorseData = {
   name: "",
-  registrationNumber: "",
-  chipNumber: "",
+  microchip: "",
   sex: "",
   birthDate: "",
-  breed: "",
-  coat: "",
-  ownerName: "",
-  ownerDocument: "",
-  breederName: "",
+  harasNascimentoId: "",
+  harasAtualId: "",
+  criadorId: "",
+  proprietarioAtualId: "",
+  paiId: "",
+  maeId: "",
   farmName: "",
   city: "",
   state: "",
-  heightWithers: "",
-  bodyLength: "",
-  thoracicPerimeter: "",
-  additionalMeasures: "",
-  fatherName: "",
-  fatherRegistration: "",
-  motherName: "",
-  motherRegistration: "",
+  cep: "",
   marks: "",
   observations: "",
-  dnaStatus: "",
   photoUrl: "",
-  documentUrl: "",
 };
 
 export default function HorseRegistration() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [currentStep, setCurrentStep] = useState(0);
   const [formData, setFormData] = useState<HorseData>(initialData);
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+
+  const { data: users = [], isLoading: loadingUsers } = useQuery({
+    queryKey: ["users"],
+    queryFn: listUsers,
+  });
+
+  const { data: haras = [], isLoading: loadingHaras } = useQuery({
+    queryKey: ["haras"],
+    queryFn: listHaras,
+  });
+
+  const { data: horses = [] } = useQuery({
+    queryKey: ["horses"],
+    queryFn: listHorses,
+  });
+
+  const createHarasMutation = useMutation({
+    mutationFn: createHaras,
+    onSuccess: async (newHaras) => {
+      await queryClient.invalidateQueries({ queryKey: ["haras"] });
+      setFormData((prev) => ({
+        ...prev,
+        harasNascimentoId: newHaras.id,
+        harasAtualId: newHaras.id,
+      }));
+      toast.success("Haras cadastrado e selecionado automaticamente.");
+    },
+    onError: (error) => {
+      const message = error instanceof Error ? error.message : "Erro ao criar haras.";
+      toast.error(message);
+    },
+  });
+
+  const createHorseMutation = useMutation({
+    mutationFn: createHorse,
+    onSuccess: (horse) => {
+      toast.success("Cavalo cadastrado com sucesso!");
+      queryClient.invalidateQueries({ queryKey: ["horses"] });
+      navigate(`/horses/${horse.id}`);
+    },
+    onError: (error) => {
+      const message = error instanceof Error ? error.message : "Erro ao cadastrar cavalo.";
+      toast.error(message);
+    },
+  });
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
@@ -132,15 +156,81 @@ export default function HorseRegistration() {
     }
   };
 
-  const handleSubmit = async () => {
-    setIsSubmitting(true);
-    // Simula envio ao backend
-    // Em produção, aqui seria a integração com API de cadastro de cavalos
-    await new Promise((resolve) => setTimeout(resolve, 2000));
-    setIsSubmitting(false);
-    toast.success("Cavalo cadastrado com sucesso!");
-    navigate("/horses");
+  const validateRequiredFields = () => {
+    const required = [
+      { value: formData.name, label: "Nome do cavalo" },
+      { value: formData.microchip, label: "Microchip" },
+      { value: formData.sex, label: "Sexo" },
+      { value: formData.birthDate, label: "Data de nascimento" },
+      { value: formData.harasNascimentoId, label: "Haras de nascimento" },
+      { value: formData.harasAtualId, label: "Haras atual" },
+      { value: formData.criadorId, label: "Criador" },
+      { value: formData.proprietarioAtualId, label: "Proprietário" },
+    ];
+
+    const missing = required.filter((field) => !field.value);
+    if (missing.length) {
+      toast.error(`Preencha os campos obrigatórios: ${missing.map((m) => m.label).join(", ")}`);
+      return false;
+    }
+    return true;
   };
+
+  const handleSubmit = async () => {
+    if (!validateRequiredFields()) return;
+
+    await createHorseMutation.mutateAsync({
+      nome: formData.name,
+      microchip: formData.microchip,
+      sexo: formData.sex as "M" | "F",
+      dataNascimento: formData.birthDate,
+      harasNascimentoId: formData.harasNascimentoId,
+      harasAtualId: formData.harasAtualId,
+      criadorId: formData.criadorId,
+      proprietarioAtualId: formData.proprietarioAtualId,
+      paiId: formData.paiId || undefined,
+      maeId: formData.maeId || undefined,
+    });
+  };
+
+  const handleCreateHaras = async () => {
+    if (!formData.farmName || !formData.city || !formData.state || !formData.cep) {
+      toast.error("Preencha nome, cidade, estado e CEP para cadastrar um haras.");
+      return;
+    }
+
+    if (!formData.proprietarioAtualId) {
+      toast.error("Selecione o proprietário do haras.");
+      return;
+    }
+
+    await createHarasMutation.mutateAsync({
+      nome: formData.farmName,
+      cidade: formData.city,
+      estado: formData.state,
+      cep: formData.cep,
+      proprietarioId: formData.proprietarioAtualId,
+    });
+  };
+
+  const userOptions = useMemo(
+    () => users.map((user: ApiUser) => ({ value: user.id, label: `${user.nome} ${user.sobrenome}` })),
+    [users]
+  );
+
+  const harasOptions = useMemo(
+    () => haras.map((h: ApiHaras) => ({ value: h.id, label: `${h.nome} — ${h.cidade}/${h.estado}` })),
+    [haras]
+  );
+
+  const horseOptions = useMemo(
+    () =>
+      horses.map((horse) => ({
+        value: horse.id,
+        label: `${horse.nome} ${horse.microchip ? `• ${horse.microchip}` : ""}`,
+      })),
+    [horses]
+  );
 
   const renderStep = () => {
     switch (currentStep) {
@@ -148,7 +238,7 @@ export default function HorseRegistration() {
         return (
           <FormSection
             title="Dados gerais do cavalo"
-            description="Informe os dados principais do registro oficial."
+            description="Os campos abaixo são obrigatórios para o backend do Horshare."
           >
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="sm:col-span-2 space-y-2">
@@ -163,23 +253,12 @@ export default function HorseRegistration() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="registrationNumber">Número de registro *</Label>
+                <Label htmlFor="microchip">Microchip *</Label>
                 <Input
-                  id="registrationNumber"
-                  name="registrationNumber"
-                  placeholder="Ex: CAM-2024-00145"
-                  value={formData.registrationNumber}
-                  onChange={handleChange}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="chipNumber">Número do chip (microchip)</Label>
-                <Input
-                  id="chipNumber"
-                  name="chipNumber"
+                  id="microchip"
+                  name="microchip"
                   placeholder="Ex: 985123456789012"
-                  value={formData.chipNumber}
+                  value={formData.microchip}
                   onChange={handleChange}
                 />
               </div>
@@ -194,8 +273,8 @@ export default function HorseRegistration() {
                   className="flex h-12 w-full rounded-lg border-2 border-input bg-background px-4 py-3 text-body transition-all duration-200 hover:border-wood-medium focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
                 >
                   <option value="">Selecione</option>
-                  <option value="Macho">Macho</option>
-                  <option value="Fêmea">Fêmea</option>
+                  <option value="M">Macho</option>
+                  <option value="F">Fêmea</option>
                 </select>
               </div>
 
@@ -209,282 +288,227 @@ export default function HorseRegistration() {
                   onChange={handleChange}
                 />
               </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="breed">Raça *</Label>
-                <Input
-                  id="breed"
-                  name="breed"
-                  placeholder="Ex: Campolina"
-                  value={formData.breed}
-                  onChange={handleChange}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="coat">Pelagem *</Label>
-                <Input
-                  id="coat"
-                  name="coat"
-                  placeholder="Ex: Lobuna, Alazã"
-                  value={formData.coat}
-                  onChange={handleChange}
-                />
-              </div>
             </div>
           </FormSection>
         );
-
       case 1:
         return (
           <FormSection
-            title="Propriedade e origem"
-            description="Dados do proprietário e do local de criação."
+            title="Propriedade e haras"
+            description="Seleciona criador, proprietário e haras vinculados ao cavalo."
           >
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="ownerName">Nome do proprietário *</Label>
-                <Input
-                  id="ownerName"
-                  name="ownerName"
-                  placeholder="Ex: José Carlos Silva"
-                  value={formData.ownerName}
+                <Label htmlFor="criadorId">Criador *</Label>
+                <select
+                  id="criadorId"
+                  name="criadorId"
+                  value={formData.criadorId}
                   onChange={handleChange}
-                />
+                  className="flex h-12 w-full rounded-lg border-2 border-input bg-background px-4 py-3 text-body transition-all duration-200 hover:border-wood-medium focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                  disabled={loadingUsers}
+                >
+                  <option value="">Selecione</option>
+                  {userOptions.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="ownerDocument">CPF/CNPJ do proprietário *</Label>
-                <Input
-                  id="ownerDocument"
-                  name="ownerDocument"
-                  placeholder="Ex: 123.456.789-00"
-                  value={formData.ownerDocument}
+                <Label htmlFor="proprietarioAtualId">Proprietário *</Label>
+                <select
+                  id="proprietarioAtualId"
+                  name="proprietarioAtualId"
+                  value={formData.proprietarioAtualId}
                   onChange={handleChange}
-                />
+                  className="flex h-12 w-full rounded-lg border-2 border-input bg-background px-4 py-3 text-body transition-all duration-200 hover:border-wood-medium focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                  disabled={loadingUsers}
+                >
+                  <option value="">Selecione</option>
+                  {userOptions.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="breederName">Nome do criador</Label>
-                <Input
-                  id="breederName"
-                  name="breederName"
-                  placeholder="Ex: Haras Muiraquitã"
-                  value={formData.breederName}
+                <Label htmlFor="harasNascimentoId">Haras de nascimento *</Label>
+                <select
+                  id="harasNascimentoId"
+                  name="harasNascimentoId"
+                  value={formData.harasNascimentoId}
                   onChange={handleChange}
-                />
+                  className="flex h-12 w-full rounded-lg border-2 border-input bg-background px-4 py-3 text-body transition-all duration-200 hover:border-wood-medium focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                  disabled={loadingHaras}
+                >
+                  <option value="">Selecione</option>
+                  {harasOptions.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="farmName">Fazenda / Haras</Label>
+                <Label htmlFor="harasAtualId">Haras atual *</Label>
+                <select
+                  id="harasAtualId"
+                  name="harasAtualId"
+                  value={formData.harasAtualId}
+                  onChange={handleChange}
+                  className="flex h-12 w-full rounded-lg border-2 border-input bg-background px-4 py-3 text-body transition-all duration-200 hover:border-wood-medium focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                  disabled={loadingHaras}
+                >
+                  <option value="">Selecione</option>
+                  {harasOptions.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="mt-6 grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="farmName">Cadastrar novo haras (opcional)</Label>
                 <Input
                   id="farmName"
                   name="farmName"
-                  placeholder="Ex: Sítio Muiraquitã"
+                  placeholder="Nome do haras"
                   value={formData.farmName}
                   onChange={handleChange}
                 />
               </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="city">Cidade</Label>
-                <Input
-                  id="city"
-                  name="city"
-                  placeholder="Ex: Governador Valadares"
-                  value={formData.city}
-                  onChange={handleChange}
-                />
+              <div className="grid grid-cols-3 gap-2">
+                <div className="space-y-2 col-span-2">
+                  <Label htmlFor="city">Cidade</Label>
+                  <Input id="city" name="city" value={formData.city} onChange={handleChange} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="state">UF</Label>
+                  <Input id="state" name="state" value={formData.state} onChange={handleChange} />
+                </div>
               </div>
-
               <div className="space-y-2">
-                <Label htmlFor="state">Estado</Label>
-                <Input
-                  id="state"
-                  name="state"
-                  placeholder="Ex: MG"
-                  maxLength={2}
-                  value={formData.state}
-                  onChange={handleChange}
-                />
+                <Label htmlFor="cep">CEP</Label>
+                <Input id="cep" name="cep" value={formData.cep} onChange={handleChange} />
+              </div>
+              <div className="flex items-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleCreateHaras}
+                  disabled={createHarasMutation.isPending}
+                  className="w-full"
+                >
+                  {createHarasMutation.isPending ? (
+                    <>
+                      <RefreshCw className="h-4 w-4 animate-spin" />
+                      Registrando haras...
+                    </>
+                  ) : (
+                    <>
+                      <FileText className="h-4 w-4" />
+                      Criar e selecionar haras
+                    </>
+                  )}
+                </Button>
               </div>
             </div>
           </FormSection>
         );
-
       case 2:
         return (
           <FormSection
-            title="Medições e características físicas"
-            description="Informe as medidas do cavalo (em metros ou centímetros)."
+            title="Genealogia (opcional)"
+            description="Selecione pai e mãe se já estiverem cadastrados."
           >
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="heightWithers">Altura na cernelha (m)</Label>
-                <Input
-                  id="heightWithers"
-                  name="heightWithers"
-                  type="number"
-                  step="0.01"
-                  placeholder="Ex: 1.58"
-                  value={formData.heightWithers}
+                <Label htmlFor="paiId">Pai</Label>
+                <select
+                  id="paiId"
+                  name="paiId"
+                  value={formData.paiId}
                   onChange={handleChange}
-                />
+                  className="flex h-12 w-full rounded-lg border-2 border-input bg-background px-4 py-3 text-body transition-all duration-200 hover:border-wood-medium focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                >
+                  <option value="">Selecione</option>
+                  {horseOptions.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="bodyLength">Comprimento do corpo (m)</Label>
-                <Input
-                  id="bodyLength"
-                  name="bodyLength"
-                  type="number"
-                  step="0.01"
-                  placeholder="Ex: 1.65"
-                  value={formData.bodyLength}
+                <Label htmlFor="maeId">Mãe</Label>
+                <select
+                  id="maeId"
+                  name="maeId"
+                  value={formData.maeId}
                   onChange={handleChange}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="thoracicPerimeter">Perímetro torácico (m)</Label>
-                <Input
-                  id="thoracicPerimeter"
-                  name="thoracicPerimeter"
-                  type="number"
-                  step="0.01"
-                  placeholder="Ex: 1.85"
-                  value={formData.thoracicPerimeter}
-                  onChange={handleChange}
-                />
-              </div>
-
-              <div className="sm:col-span-2 space-y-2">
-                <Label htmlFor="additionalMeasures">Medidas adicionais</Label>
-                <Textarea
-                  id="additionalMeasures"
-                  name="additionalMeasures"
-                  placeholder="Outras medidas relevantes..."
-                  value={formData.additionalMeasures}
-                  onChange={handleChange}
-                />
+                  className="flex h-12 w-full rounded-lg border-2 border-input bg-background px-4 py-3 text-body transition-all duration-200 hover:border-wood-medium focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                >
+                  <option value="">Selecione</option>
+                  {horseOptions.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
           </FormSection>
         );
-
       case 3:
         return (
           <FormSection
-            title="Genealogia (Pai e Mãe)"
-            description="Essas informações ajudam a registrar a linhagem do cavalo na plataforma."
+            title="Documentos e observações"
+            description="Essas informações são opcionais e ajudam na revisão manual."
           >
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="fatherName">Nome do pai</Label>
-                <Input
-                  id="fatherName"
-                  name="fatherName"
-                  placeholder="Ex: Imperador do Vale"
-                  value={formData.fatherName}
-                  onChange={handleChange}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="fatherRegistration">Registro do pai</Label>
-                <Input
-                  id="fatherRegistration"
-                  name="fatherRegistration"
-                  placeholder="Ex: CAM-2015-00089"
-                  value={formData.fatherRegistration}
-                  onChange={handleChange}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="motherName">Nome da mãe</Label>
-                <Input
-                  id="motherName"
-                  name="motherName"
-                  placeholder="Ex: Estrela da Manhã"
-                  value={formData.motherName}
-                  onChange={handleChange}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="motherRegistration">Registro da mãe</Label>
-                <Input
-                  id="motherRegistration"
-                  name="motherRegistration"
-                  placeholder="Ex: CAM-2014-00234"
-                  value={formData.motherRegistration}
-                  onChange={handleChange}
-                />
-              </div>
-            </div>
-          </FormSection>
-        );
-
-      case 4:
-        return (
-          <FormSection
-            title="Marcas, sinais e observações"
-            description="Descreva características distintivas do cavalo."
-          >
-            <div className="space-y-4">
-              <div className="space-y-2">
+              <div className="space-y-2 sm:col-span-2">
                 <Label htmlFor="marks">Marcas e sinais</Label>
                 <Textarea
                   id="marks"
                   name="marks"
-                  placeholder="Ex: Redemoinhos na testa e pescoço. Mancha branca no chanfro."
+                  placeholder="Descreva marcas ou sinais visíveis"
                   value={formData.marks}
                   onChange={handleChange}
+                  rows={3}
                 />
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-2 sm:col-span-2">
                 <Label htmlFor="observations">Observações gerais</Label>
                 <Textarea
                   id="observations"
                   name="observations"
-                  placeholder="Ex: Excelente temperamento, indicado para apresentações."
+                  placeholder="Use este campo para informações adicionais."
                   value={formData.observations}
                   onChange={handleChange}
+                  rows={4}
                 />
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="dnaStatus">Status do teste de DNA</Label>
-                <Input
-                  id="dnaStatus"
-                  name="dnaStatus"
-                  placeholder="Ex: Verificado / Pendente"
-                  value={formData.dnaStatus}
-                  onChange={handleChange}
-                />
-              </div>
-            </div>
-          </FormSection>
-        );
-
-      case 5:
-        return (
-          <FormSection
-            title="Documentos e fotos"
-            description="Envie a foto do cavalo e o documento de registro oficial."
-          >
-            <div className="space-y-6">
-              <div className="space-y-3">
-                <Label>Foto principal do cavalo *</Label>
-                <div className="border-2 border-dashed border-border rounded-lg p-6 text-center hover:border-primary/50 transition-colors">
+                <Label htmlFor="photo">Foto do cavalo</Label>
+                <div className="border-2 border-dashed rounded-lg p-4 text-center">
                   {photoPreview ? (
-                    <div className="relative inline-block">
+                    <div className="relative">
                       <img
                         src={photoPreview}
-                        alt="Preview"
-                        className="max-h-48 rounded-lg"
+                        alt="Pré-visualização do cavalo"
+                        className="w-full h-48 object-cover rounded-lg"
                       />
                       <button
                         type="button"
@@ -492,185 +516,175 @@ export default function HorseRegistration() {
                           setPhotoPreview(null);
                           setFormData((prev) => ({ ...prev, photoUrl: "" }));
                         }}
-                        className="absolute -top-2 -right-2 h-6 w-6 rounded-full bg-destructive text-destructive-foreground flex items-center justify-center"
+                        className="absolute top-2 right-2 p-2 bg-background rounded-full shadow"
+                        aria-label="Remover foto"
                       >
                         <X className="h-4 w-4" />
                       </button>
                     </div>
                   ) : (
-                    <label className="cursor-pointer">
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={handlePhotoChange}
-                      />
-                      <div className="flex flex-col items-center gap-2">
-                        <div className="h-12 w-12 rounded-full bg-accent flex items-center justify-center">
-                          <ImageIcon className="h-6 w-6 text-primary" />
-                        </div>
-                        <span className="text-body font-medium">
-                          Clique para enviar foto
-                        </span>
-                        <span className="text-sm text-muted-foreground">
-                          JPG, PNG até 10MB
-                        </span>
+                    <div className="space-y-3">
+                      <div className="h-12 w-12 rounded-full bg-muted mx-auto flex items-center justify-center">
+                        <ImageIcon className="h-6 w-6 text-muted-foreground" />
                       </div>
-                    </label>
+                      <div className="space-y-1">
+                        <p className="font-semibold">Arraste uma foto ou clique para enviar</p>
+                        <p className="text-sm text-muted-foreground">
+                          Formatos PNG, JPG. Este campo é opcional e não é enviado ao backend ainda.
+                        </p>
+                      </div>
+                      <label className="inline-flex items-center gap-2 cursor-pointer text-primary hover:underline">
+                        <Upload className="h-4 w-4" />
+                        <span>Selecionar arquivo</span>
+                        <input
+                          id="photo"
+                          name="photo"
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={handlePhotoChange}
+                        />
+                      </label>
+                    </div>
                   )}
                 </div>
               </div>
-
-              <div className="space-y-3">
-                <Label>Documento de registro (opcional)</Label>
-                <div className="border-2 border-dashed border-border rounded-lg p-6 text-center hover:border-primary/50 transition-colors">
-                  <label className="cursor-pointer">
-                    <input type="file" accept=".pdf,image/*" className="hidden" />
-                    <div className="flex flex-col items-center gap-2">
-                      <div className="h-12 w-12 rounded-full bg-accent flex items-center justify-center">
-                        <FileText className="h-6 w-6 text-primary" />
-                      </div>
-                      <span className="text-body font-medium">
-                        Clique para enviar documento
-                      </span>
-                      <span className="text-sm text-muted-foreground">
-                        PDF ou imagem até 10MB
-                      </span>
-                    </div>
-                  </label>
-                </div>
+            </div>
+          </FormSection>
+        );
+      case 4:
+        return (
+          <FormSection
+            title="Revisão final"
+            description="Confirme os dados que serão enviados ao backend."
+          >
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="p-4 rounded-lg bg-accent">
+                <p className="text-sm text-muted-foreground">Nome</p>
+                <p className="font-semibold text-lg">{formData.name || "—"}</p>
+              </div>
+              <div className="p-4 rounded-lg bg-accent">
+                <p className="text-sm text-muted-foreground">Microchip</p>
+                <p className="font-semibold text-lg">{formData.microchip || "—"}</p>
+              </div>
+              <div className="p-4 rounded-lg bg-accent">
+                <p className="text-sm text-muted-foreground">Sexo</p>
+                <p className="font-semibold text-lg">
+                  {formData.sex === "M" ? "Macho" : formData.sex === "F" ? "Fêmea" : "—"}
+                </p>
+              </div>
+              <div className="p-4 rounded-lg bg-accent">
+                <p className="text-sm text-muted-foreground">Nascimento</p>
+                <p className="font-semibold text-lg">
+                  {formData.birthDate ? new Date(formData.birthDate).toLocaleDateString("pt-BR") : "—"}
+                </p>
+              </div>
+              <div className="p-4 rounded-lg bg-accent sm:col-span-2">
+                <p className="text-sm text-muted-foreground">Haras selecionados</p>
+                <p className="font-semibold text-lg">
+                  Nascimento:{" "}
+                  {harasOptions.find((h) => h.value === formData.harasNascimentoId)?.label || "—"}
+                </p>
+                <p className="font-semibold text-lg">
+                  Atual: {harasOptions.find((h) => h.value === formData.harasAtualId)?.label || "—"}
+                </p>
+              </div>
+              <div className="p-4 rounded-lg bg-accent sm:col-span-2">
+                <p className="text-sm text-muted-foreground">Proprietário e criador</p>
+                <p className="font-semibold text-lg">
+                  Proprietário: {userOptions.find((u) => u.value === formData.proprietarioAtualId)?.label || "—"}
+                </p>
+                <p className="font-semibold text-lg">
+                  Criador: {userOptions.find((u) => u.value === formData.criadorId)?.label || "—"}
+                </p>
               </div>
             </div>
           </FormSection>
         );
-
-      case 6:
-        return (
-          <FormSection
-            title="Revise as informações"
-            description="Confira os dados antes de confirmar o cadastro."
-          >
-            <div className="space-y-4">
-              <Card variant="outline">
-                <CardContent className="pt-4">
-                  <h4 className="font-semibold mb-3">Dados gerais</h4>
-                  <dl className="grid grid-cols-2 gap-2 text-sm">
-                    <dt className="text-muted-foreground">Nome:</dt>
-                    <dd>{formData.name || "-"}</dd>
-                    <dt className="text-muted-foreground">Registro:</dt>
-                    <dd>{formData.registrationNumber || "-"}</dd>
-                    <dt className="text-muted-foreground">Sexo:</dt>
-                    <dd>{formData.sex || "-"}</dd>
-                    <dt className="text-muted-foreground">Raça:</dt>
-                    <dd>{formData.breed || "-"}</dd>
-                    <dt className="text-muted-foreground">Pelagem:</dt>
-                    <dd>{formData.coat || "-"}</dd>
-                  </dl>
-                </CardContent>
-              </Card>
-
-              <Card variant="outline">
-                <CardContent className="pt-4">
-                  <h4 className="font-semibold mb-3">Propriedade</h4>
-                  <dl className="grid grid-cols-2 gap-2 text-sm">
-                    <dt className="text-muted-foreground">Proprietário:</dt>
-                    <dd>{formData.ownerName || "-"}</dd>
-                    <dt className="text-muted-foreground">Fazenda:</dt>
-                    <dd>{formData.farmName || "-"}</dd>
-                    <dt className="text-muted-foreground">Local:</dt>
-                    <dd>
-                      {formData.city && formData.state
-                        ? `${formData.city} - ${formData.state}`
-                        : "-"}
-                    </dd>
-                  </dl>
-                </CardContent>
-              </Card>
-
-              <Card variant="outline">
-                <CardContent className="pt-4">
-                  <h4 className="font-semibold mb-3">Genealogia</h4>
-                  <dl className="grid grid-cols-2 gap-2 text-sm">
-                    <dt className="text-muted-foreground">Pai:</dt>
-                    <dd>{formData.fatherName || "-"}</dd>
-                    <dt className="text-muted-foreground">Mãe:</dt>
-                    <dd>{formData.motherName || "-"}</dd>
-                  </dl>
-                </CardContent>
-              </Card>
-
-              {photoPreview && (
-                <Card variant="outline">
-                  <CardContent className="pt-4">
-                    <h4 className="font-semibold mb-3">Foto</h4>
-                    <img
-                      src={photoPreview}
-                      alt="Preview do cavalo"
-                      className="max-h-32 rounded-lg"
-                    />
-                  </CardContent>
-                </Card>
-              )}
-            </div>
-          </FormSection>
-        );
-
       default:
         return null;
     }
   };
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background wood-texture">
       <Header />
       <main className="container py-8 md:py-12">
-        <div className="max-w-3xl mx-auto">
-          <div className="mb-8 animate-fade-in">
-            <h1 className="font-heading text-3xl font-bold text-foreground mb-2">
-              Cadastrar novo cavalo
-            </h1>
-            <p className="text-body text-muted-foreground">
-              Preencha os dados do seu cavalo para preparar a tokenização.
-            </p>
+        <div className="flex flex-col lg:flex-row gap-8">
+          <div className="lg:w-2/3">
+            <div className="flex items-center gap-3 mb-6">
+              <button
+                onClick={() => navigate("/horses")}
+                className="flex items-center gap-2 text-muted-foreground hover:text-foreground"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Voltar para lista
+              </button>
+              <span className="text-xs px-2 py-1 rounded-full bg-primary/10 text-primary font-semibold">
+                Integração backend ativa
+              </span>
+            </div>
+
+            <StepIndicator steps={steps} currentStep={currentStep} className="mb-6" />
+
+            <Card variant="elevated" className="animate-fade-in-up">
+              <CardContent className="pt-6 space-y-6">{renderStep()}</CardContent>
+            </Card>
+
+            <div className="flex justify-between mt-6">
+              <Button variant="outline" onClick={handleBack} disabled={currentStep === 0}>
+                <ArrowLeft className="h-4 w-4" />
+                Voltar
+              </Button>
+              {currentStep === steps.length - 1 ? (
+                <Button
+                  onClick={handleSubmit}
+                  disabled={createHorseMutation.isPending}
+                  variant="hero"
+                  className="gap-2"
+                >
+                  {createHorseMutation.isPending ? (
+                    <>
+                      <RefreshCw className="h-4 w-4 animate-spin" />
+                      Enviando para o backend...
+                    </>
+                  ) : (
+                    <>
+                      <Check className="h-4 w-4" />
+                      Cadastrar cavalo
+                    </>
+                  )}
+                </Button>
+              ) : (
+                <Button onClick={handleNext}>
+                  Avançar
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
+              )}
+            </div>
           </div>
 
-          <StepIndicator steps={steps} currentStep={currentStep} className="mb-8" />
-
-          <Card variant="elevated" className="animate-fade-in-up">
-            <CardContent className="pt-6">{renderStep()}</CardContent>
-          </Card>
-
-          <div className="flex justify-between mt-6">
-            <Button
-              variant="outline"
-              onClick={handleBack}
-              disabled={currentStep === 0}
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Voltar
-            </Button>
-
-            {currentStep < steps.length - 1 ? (
-              <Button onClick={handleNext}>
-                Próximo
-                <ArrowRight className="h-4 w-4" />
-              </Button>
-            ) : (
-              <Button
-                variant="hero"
-                onClick={handleSubmit}
-                disabled={isSubmitting}
-              >
-                {isSubmitting ? (
-                  <span className="animate-pulse-gentle">Cadastrando...</span>
-                ) : (
-                  <>
-                    <Check className="h-4 w-4" />
-                    Confirmar cadastro
-                  </>
-                )}
-              </Button>
-            )}
+          <div className="lg:w-1/3">
+            <Card variant="default" className="sticky top-24 animate-fade-in">
+              <CardContent className="pt-6 space-y-4">
+                <div className="flex items-center gap-3">
+                  <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center">
+                    <FileText className="h-5 w-5 text-primary" />
+                  </div>
+                  <div>
+                    <h3 className="font-heading text-lg font-semibold">Como funciona?</h3>
+                    <p className="text-sm text-muted-foreground">
+                      As informações obrigatórias são enviadas diretamente para o backend NestJS.
+                    </p>
+                  </div>
+                </div>
+                <ul className="list-disc list-inside text-sm text-muted-foreground space-y-2">
+                  <li>Campos obrigatórios: nome, microchip, sexo, data, haras, criador e proprietário.</li>
+                  <li>Use o botão "Criar haras" para registrar um haras no backend sem sair da tela.</li>
+                  <li>Genealogia é opcional e pode ser preenchida se os pais já estiverem cadastrados.</li>
+                </ul>
+              </CardContent>
+            </Card>
           </div>
         </div>
       </main>

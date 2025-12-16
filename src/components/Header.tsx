@@ -43,6 +43,15 @@ export function Header() {
               >
                 Cadastrar Cavalo
               </Link>
+              <Link
+                to="/haras"
+                className={cn(
+                  "text-body font-medium transition-colors hover:text-primary",
+                  location.pathname.startsWith("/haras") && "text-primary"
+                )}
+              >
+                Haras
+              </Link>
               <Button variant="outline" size="sm">
                 <User className="h-4 w-4" />
                 Minha Conta
@@ -95,6 +104,13 @@ export function Header() {
                   onClick={() => setIsMenuOpen(false)}
                 >
                   Cadastrar Cavalo
+                </Link>
+                <Link
+                  to="/haras"
+                  className="text-body font-medium py-2"
+                  onClick={() => setIsMenuOpen(false)}
+                >
+                  Haras
                 </Link>
                 <Button variant="outline" className="w-full">
                   <User className="h-4 w-4" />

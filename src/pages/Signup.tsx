@@ -9,12 +9,14 @@ import { Footer } from "@/components/Footer";
 import { FormSection } from "@/components/FormSection";
 import { Check, Copy, Eye, EyeOff, Wallet, ArrowRight } from "lucide-react";
 import { toast } from "sonner";
+import { createUser } from "@/lib/api";
 
 type FormData = {
-  fullName: string;
+  firstName: string;
+  lastName: string;
   document: string;
+  birthDate: string;
   email: string;
-  phone: string;
   password: string;
   confirmPassword: string;
 };
@@ -25,11 +27,13 @@ export default function Signup() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isComplete, setIsComplete] = useState(false);
   const [walletAddress, setWalletAddress] = useState("");
+  const [createdUserId, setCreatedUserId] = useState("");
   const [formData, setFormData] = useState<FormData>({
-    fullName: "",
+    firstName: "",
+    lastName: "",
     document: "",
+    birthDate: "",
     email: "",
-    phone: "",
     password: "",
     confirmPassword: "",
   });
@@ -38,22 +42,26 @@ export default function Signup() {
   const validateForm = (): boolean => {
     const newErrors: Partial<FormData> = {};
 
-    if (!formData.fullName.trim()) {
-      newErrors.fullName = "Por favor, informe seu nome completo";
+    if (!formData.firstName.trim()) {
+      newErrors.firstName = "Informe seu nome";
+    }
+
+    if (!formData.lastName.trim()) {
+      newErrors.lastName = "Informe seu sobrenome";
     }
 
     if (!formData.document.trim()) {
-      newErrors.document = "Por favor, informe seu CPF ou CNPJ";
+      newErrors.document = "Por favor, informe seu CPF";
+    }
+
+    if (!formData.birthDate.trim()) {
+      newErrors.birthDate = "Informe sua data de nascimento";
     }
 
     if (!formData.email.trim()) {
       newErrors.email = "Por favor, informe seu e-mail";
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
       newErrors.email = "Por favor, informe um e-mail válido";
-    }
-
-    if (!formData.phone.trim()) {
-      newErrors.phone = "Por favor, informe seu telefone";
     }
 
     if (!formData.password) {
@@ -77,19 +85,30 @@ export default function Signup() {
 
     setIsSubmitting(true);
 
-    // Simula criação de conta e carteira abstrata
-    // Em produção, aqui seria a integração com backend de account abstraction
-    await new Promise((resolve) => setTimeout(resolve, 2000));
+    try {
+      const user = await createUser({
+        nome: formData.firstName.trim(),
+        sobrenome: formData.lastName.trim(),
+        cpf: formData.document.trim(),
+        dataNascimento: formData.birthDate,
+        email: formData.email.trim(),
+        senha: formData.password,
+      });
 
-    // Gera endereço de carteira fictício
-    const mockAddress = `0x${Array.from({ length: 40 }, () =>
-      Math.floor(Math.random() * 16).toString(16)
-    ).join("")}`;
+      const mockAddress = `0x${Array.from({ length: 40 }, () =>
+        Math.floor(Math.random() * 16).toString(16)
+      ).join("")}`;
 
-    setWalletAddress(mockAddress);
-    setIsComplete(true);
-    setIsSubmitting(false);
-    toast.success("Conta criada com sucesso!");
+      setWalletAddress(mockAddress);
+      setCreatedUserId(user.id);
+      setIsComplete(true);
+      toast.success("Conta criada com sucesso!");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Erro ao criar conta.";
+      toast.error(message);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const copyWalletAddress = () => {
@@ -122,6 +141,14 @@ export default function Signup() {
             </CardHeader>
             <CardContent className="space-y-6">
               <div className="p-4 rounded-lg bg-accent border-2 border-border">
+                <div className="flex items-center gap-3 mb-2">
+                  <span className="text-xs uppercase tracking-wide text-muted-foreground">
+                    ID do usuário (backend)
+                  </span>
+                </div>
+                <code className="block text-sm bg-background px-3 py-2 rounded border border-border overflow-hidden text-ellipsis mb-4">
+                  {createdUserId}
+                </code>
                 <div className="flex items-center gap-3 mb-3">
                   <Wallet className="h-5 w-5 text-primary" />
                   <span className="font-semibold">Sua Carteira Digital Horshare</span>
@@ -190,22 +217,37 @@ export default function Signup() {
                 <FormSection title="Dados pessoais">
                   <div className="space-y-4">
                     <div className="space-y-2">
-                      <Label htmlFor="fullName">Nome completo</Label>
+                      <Label htmlFor="firstName">Nome</Label>
                       <Input
-                        id="fullName"
-                        name="fullName"
-                        placeholder="Ex: José Carlos Silva"
-                        value={formData.fullName}
+                        id="firstName"
+                        name="firstName"
+                        placeholder="Ex: José"
+                        value={formData.firstName}
                         onChange={handleChange}
-                        className={errors.fullName ? "border-destructive" : ""}
+                        className={errors.firstName ? "border-destructive" : ""}
                       />
-                      {errors.fullName && (
-                        <p className="text-sm text-destructive">{errors.fullName}</p>
+                      {errors.firstName && (
+                        <p className="text-sm text-destructive">{errors.firstName}</p>
                       )}
                     </div>
 
                     <div className="space-y-2">
-                      <Label htmlFor="document">CPF ou CNPJ</Label>
+                      <Label htmlFor="lastName">Sobrenome</Label>
+                      <Input
+                        id="lastName"
+                        name="lastName"
+                        placeholder="Ex: Carlos Silva"
+                        value={formData.lastName}
+                        onChange={handleChange}
+                        className={errors.lastName ? "border-destructive" : ""}
+                      />
+                      {errors.lastName && (
+                        <p className="text-sm text-destructive">{errors.lastName}</p>
+                      )}
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="document">CPF</Label>
                       <Input
                         id="document"
                         name="document"
@@ -216,6 +258,21 @@ export default function Signup() {
                       />
                       {errors.document && (
                         <p className="text-sm text-destructive">{errors.document}</p>
+                      )}
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="birthDate">Data de nascimento</Label>
+                      <Input
+                        id="birthDate"
+                        name="birthDate"
+                        type="date"
+                        value={formData.birthDate}
+                        onChange={handleChange}
+                        className={errors.birthDate ? "border-destructive" : ""}
+                      />
+                      {errors.birthDate && (
+                        <p className="text-sm text-destructive">{errors.birthDate}</p>
                       )}
                     </div>
                   </div>
@@ -236,22 +293,6 @@ export default function Signup() {
                       />
                       {errors.email && (
                         <p className="text-sm text-destructive">{errors.email}</p>
-                      )}
-                    </div>
-
-                    <div className="space-y-2">
-                      <Label htmlFor="phone">Telefone / WhatsApp</Label>
-                      <Input
-                        id="phone"
-                        name="phone"
-                        type="tel"
-                        placeholder="Ex: (31) 99999-9999"
-                        value={formData.phone}
-                        onChange={handleChange}
-                        className={errors.phone ? "border-destructive" : ""}
-                      />
-                      {errors.phone && (
-                        <p className="text-sm text-destructive">{errors.phone}</p>
                       )}
                     </div>
                   </div>

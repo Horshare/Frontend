@@ -1,14 +1,19 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
-import { mockHorses, type Horse } from "@/data/mockHorses";
-import { Plus, Search, Eye, Filter } from "lucide-react";
+import { listHorses, type ApiHorse } from "@/lib/api";
+import { Plus, Search, Eye, Filter, MapPin, User } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
+import heroImage from "@/assets/hero-horse.jpg";
+
+type HorseStatus = "Em análise" | "Pronto para tokenizar" | "Tokenizado";
 
 const statusFilters = [
   { label: "Todos", value: "all" },
@@ -17,7 +22,13 @@ const statusFilters = [
   { label: "Tokenizado", value: "Tokenizado" },
 ];
 
-function getStatusBadgeVariant(status: Horse["status"]) {
+function deriveStatus(horse: ApiHorse): HorseStatus {
+  if (horse.nftTokenId) return "Tokenizado";
+  if (horse.registroDefinitivo) return "Pronto para tokenizar";
+  return "Em análise";
+}
+
+function getStatusBadgeVariant(status: HorseStatus) {
   switch (status) {
     case "Em análise":
       return "muted";
@@ -34,34 +45,55 @@ export default function HorseList() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
 
-  const filteredHorses = mockHorses.filter((horse) => {
-    const matchesSearch = horse.name
-      .toLowerCase()
-      .includes(searchQuery.toLowerCase());
-    const matchesStatus =
-      statusFilter === "all" || horse.status === statusFilter;
+  const {
+    data: horses = [],
+    isLoading,
+    error,
+  } = useQuery({
+    queryKey: ["horses"],
+    queryFn: listHorses,
+  });
+
+  useEffect(() => {
+    if (error) {
+      const message = error instanceof Error ? error.message : "Erro ao carregar cavalos.";
+      toast.error(message);
+    }
+  }, [error]);
+
+  const horsesWithStatus = useMemo(
+    () =>
+      horses.map((horse) => ({
+        ...horse,
+        status: deriveStatus(horse),
+      })),
+    [horses]
+  );
+
+  const filteredHorses = horsesWithStatus.filter((horse) => {
+    const matchesSearch = horse.nome.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesStatus = statusFilter === "all" || horse.status === statusFilter;
     return matchesSearch && matchesStatus;
   });
 
   const stats = {
-    total: mockHorses.length,
-    tokenized: mockHorses.filter((h) => h.status === "Tokenizado").length,
-    ready: mockHorses.filter((h) => h.status === "Pronto para tokenizar").length,
-    analyzing: mockHorses.filter((h) => h.status === "Em análise").length,
+    total: horsesWithStatus.length,
+    tokenized: horsesWithStatus.filter((h) => h.status === "Tokenizado").length,
+    ready: horsesWithStatus.filter((h) => h.status === "Pronto para tokenizar").length,
+    analyzing: horsesWithStatus.filter((h) => h.status === "Em análise").length,
   };
 
   return (
     <div className="min-h-screen bg-background wood-texture">
       <Header />
       <main className="container py-8 md:py-12">
-        {/* Header */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8 animate-fade-in">
           <div>
             <h1 className="font-heading text-3xl font-bold text-foreground">
               Meus Cavalos
             </h1>
             <p className="text-body text-muted-foreground">
-              Gerencie seus cavalos e acompanhe a tokenização.
+              Dados reais vindos do backend Horshare.
             </p>
           </div>
           <Link to="/horses/new">
@@ -72,7 +104,6 @@ export default function HorseList() {
           </Link>
         </div>
 
-        {/* Stats */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
           {[
             { label: "Total de cavalos", value: stats.total, color: "text-foreground" },
@@ -80,7 +111,12 @@ export default function HorseList() {
             { label: "Prontos", value: stats.ready, color: "text-warning" },
             { label: "Em análise", value: stats.analyzing, color: "text-muted-foreground" },
           ].map((stat, index) => (
-            <Card key={index} variant="default" className="animate-fade-in-up" style={{ animationDelay: `${index * 0.05}s` }}>
+            <Card
+              key={stat.label}
+              variant="default"
+              className="animate-fade-in-up"
+              style={{ animationDelay: `${index * 0.05}s` }}
+            >
               <CardContent className="pt-4 pb-4 text-center">
                 <p className={cn("text-3xl font-bold", stat.color)}>{stat.value}</p>
                 <p className="text-sm text-muted-foreground">{stat.label}</p>
@@ -89,7 +125,6 @@ export default function HorseList() {
           ))}
         </div>
 
-        {/* Filters */}
         <div className="flex flex-col sm:flex-row gap-4 mb-6">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
@@ -115,8 +150,20 @@ export default function HorseList() {
           </div>
         </div>
 
-        {/* Horse Grid */}
-        {filteredHorses.length === 0 ? (
+        {isLoading ? (
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 6 }).map((_, index) => (
+              <Card key={index} variant="elevated" className="animate-pulse">
+                <div className="h-48 bg-muted" />
+                <CardContent className="pt-4 space-y-3">
+                  <div className="h-4 bg-muted rounded w-2/3" />
+                  <div className="h-4 bg-muted rounded w-1/2" />
+                  <div className="h-3 bg-muted rounded w-1/3" />
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        ) : filteredHorses.length === 0 ? (
           <Card variant="outline" className="p-12 text-center">
             <div className="flex flex-col items-center gap-4">
               <div className="h-16 w-16 rounded-full bg-muted flex items-center justify-center">
@@ -153,8 +200,8 @@ export default function HorseList() {
               >
                 <div className="relative h-48">
                   <img
-                    src={horse.photoUrl}
-                    alt={horse.name}
+                    src={heroImage}
+                    alt={horse.nome}
                     className="w-full h-full object-cover"
                   />
                   <div className="absolute top-3 right-3">
@@ -163,38 +210,28 @@ export default function HorseList() {
                     </Badge>
                   </div>
                 </div>
-                <CardContent className="pt-4">
-                  <h3 className="font-heading text-xl font-semibold mb-1">
-                    {horse.name}
-                  </h3>
-                  <p className="text-sm text-muted-foreground mb-3">
-                    {horse.registrationNumber} • {horse.coat}
+                <CardContent className="pt-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-heading text-xl font-semibold">{horse.nome}</h3>
+                    <span className="text-sm text-muted-foreground">
+                      {horse.sexo === "M" ? "Macho" : "Fêmea"}
+                    </span>
+                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    Microchip: <span className="font-medium text-foreground">{horse.microchip}</span>
                   </p>
-
-                  {horse.status === "Tokenizado" && horse.tokenPercentage && (
-                    <div className="mb-4">
-                      <div className="flex justify-between text-sm mb-1">
-                        <span className="text-muted-foreground">Cotas emitidas</span>
-                        <span className="font-medium">{horse.tokenPercentage}%</span>
-                      </div>
-                      <div className="h-2 bg-muted rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-primary rounded-full transition-all duration-500"
-                          style={{ width: `${horse.tokenPercentage}%` }}
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  {horse.estimatedValue && (
-                    <p className="text-sm mb-4">
-                      <span className="text-muted-foreground">Valor estimado: </span>
-                      <span className="font-semibold text-foreground">
-                        R$ {horse.estimatedValue.toLocaleString("pt-BR")}
-                      </span>
-                    </p>
-                  )}
-
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <MapPin className="h-4 w-4" />
+                    {horse.harasAtual
+                      ? `${horse.harasAtual.nome} • ${horse.harasAtual.cidade}/${horse.harasAtual.estado}`
+                      : "Haras atual não informado"}
+                  </div>
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <User className="h-4 w-4" />
+                    {horse.proprietarioAtual
+                      ? `Proprietário: ${horse.proprietarioAtual.nome}`
+                      : "Proprietário não informado"}
+                  </div>
                   <Link to={`/horses/${horse.id}`}>
                     <Button variant="outline" className="w-full">
                       <Eye className="h-4 w-4" />
